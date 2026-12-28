@@ -1,0 +1,17 @@
+create extension if not exists pgcrypto;
+create table if not exists public.profiles(id uuid primary key references auth.users(id) on delete cascade,display_name text not null default 'Member' check(char_length(display_name) between 1 and 40),username text not null unique check(username ~ '^[a-zA-Z0-9_]{3,24}$'),bio text not null default '' check(char_length(bio)<=240),avatar_url text,created_at timestamptz not null default now(),updated_at timestamptz not null default now());
+create table if not exists public.posts(id uuid primary key default gen_random_uuid(),user_id uuid not null references public.profiles(id) on delete cascade,body text not null check(char_length(body) between 1 and 2000),created_at timestamptz not null default now());
+create table if not exists public.post_likes(post_id uuid not null references public.posts(id) on delete cascade,user_id uuid not null references public.profiles(id) on delete cascade,created_at timestamptz not null default now(),primary key(post_id,user_id));
+create table if not exists public.messages(id uuid primary key default gen_random_uuid(),sender_id uuid not null references public.profiles(id) on delete cascade,receiver_id uuid not null references public.profiles(id) on delete cascade,body text not null check(char_length(body) between 1 and 4000),created_at timestamptz not null default now(),check(sender_id<>receiver_id));
+alter table public.profiles enable row level security;alter table public.posts enable row level security;alter table public.post_likes enable row level security;alter table public.messages enable row level security;
+create policy "profiles read by signed in users" on public.profiles for select to authenticated using(true);
+create policy "profile owner inserts" on public.profiles for insert to authenticated with check(auth.uid()=id);
+create policy "profile owner updates" on public.profiles for update to authenticated using(auth.uid()=id) with check(auth.uid()=id);
+create policy "posts read by signed in users" on public.posts for select to authenticated using(true);
+create policy "authors create posts" on public.posts for insert to authenticated with check(auth.uid()=user_id);
+create policy "authors delete posts" on public.posts for delete to authenticated using(auth.uid()=user_id);
+create policy "likes read by signed in users" on public.post_likes for select to authenticated using(true);
+create policy "members add own likes" on public.post_likes for insert to authenticated with check(auth.uid()=user_id);
+create policy "members remove own likes" on public.post_likes for delete to authenticated using(auth.uid()=user_id);
+create policy "participants read messages" on public.messages for select to authenticated using(auth.uid()=sender_id or auth.uid()=receiver_id);
+create policy "sender creates messages" on public.messages for insert to authenticated with check(auth.uid()=sender_id);
